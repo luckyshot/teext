@@ -48,6 +48,42 @@ On Linux there is no menu bar: everything is a keyboard shortcut. You can also o
 
 macOS detects other text encodings and preserves them. The Linux version opens UTF-8 files only.
 
+## Teext and TextEdit
+
+TextEdit comes with every Mac and does much more than Teext. Teext is for when you only want plain text and want it now.
+
+### Speed
+
+Time from opening a file until its window is on screen, measured the same way for both apps (median of 7 cold launches). Memory is the app's own footprint, as Activity Monitor shows it.
+
+| | Teext | TextEdit |
+|---|---:|---:|
+| Open a 1 KB file | 348 ms | 399 ms |
+| Open a 5 MB file | 363 ms | 433 ms |
+| Open a 50 MB file | 458 ms | 656 ms |
+| Memory with a 1 KB file open | 28 MB | 28 MB |
+| Memory with a 5 MB file open | 38 MB | 35 MB |
+| Memory with a 50 MB file open | 127 MB | 78 MB |
+| App size on disk | 384 KB | 904 KB |
+
+Measured on an Apple M5 with macOS 27.2, Teext 0.1.0 plus unreleased changes. Most of a launch is macOS loading its own frameworks, which both apps share, so the gap is widest with big files. Teext also stays running after its last window closes, so opening the next file skips the launch entirely. Run `swift scripts/benchmark-macos.swift` to measure on your Mac.
+
+### Features
+
+| | Teext | TextEdit |
+|---|:---:|:---:|
+| Plain-text editing | ✓ | ✓ |
+| Opens new documents as plain text | ✓ | Rich text unless changed in Settings |
+| Monospaced font | ✓ | Plain-text mode only |
+| Find and replace, undo, word wrap, text size, print | ✓ | ✓ |
+| Keeps a file's text encoding | ✓ | ✓ |
+| Rich text, fonts, colors, images and tables | | ✓ |
+| Word, RTF, HTML and OpenDocument files | | ✓ |
+| Spell check | | ✓ |
+| Autosave and version history | No: nothing changes on disk until you save | ✓ |
+| iCloud Drive integration | | ✓ |
+| Linux version | ✓ | |
+
 ## Build from source
 
 **macOS** needs the Xcode Command Line Tools (`xcode-select --install`):
