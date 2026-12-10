@@ -1,3 +1,5 @@
+<img src="assets/teext.png" width="128" height="128" alt="Teext icon" align="right">
+
 # Teext
 
 [![Build](https://github.com/luckyshot/teext/actions/workflows/build.yml/badge.svg)](https://github.com/luckyshot/teext/actions/workflows/build.yml)

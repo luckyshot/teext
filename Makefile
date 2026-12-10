@@ -5,12 +5,13 @@ ifeq ($(UNAME),Darwin)
 
 all: $(APP)
 
-$(APP): macos/main.m macos/Info.plist
-	mkdir -p $(APP)/Contents/MacOS
+$(APP): macos/main.m macos/Info.plist macos/Teext.icns
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	clang -Os -fobjc-arc -Wall -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 \
 		-framework Cocoa macos/main.m -o $(APP)/Contents/MacOS/teext
 	strip $(APP)/Contents/MacOS/teext
 	cp macos/Info.plist $(APP)/Contents/Info.plist
+	cp macos/Teext.icns $(APP)/Contents/Resources/Teext.icns
 	codesign --force --sign - $(APP)
 	touch $(APP)
 
@@ -31,6 +32,8 @@ build/teext: linux/main.c
 install: build/teext
 	install -Dm755 build/teext $(DESTDIR)$(PREFIX)/bin/teext
 	install -Dm644 linux/teext.desktop $(DESTDIR)$(PREFIX)/share/applications/teext.desktop
+	install -Dm644 assets/teext.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/teext.svg
+	install -Dm644 assets/teext.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/512x512/apps/teext.png
 
 endif
 

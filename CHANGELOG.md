@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New app icon on macOS and Linux
+
 ## 0.1.0
 
 First release.
