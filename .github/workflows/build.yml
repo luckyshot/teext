@@ -18,7 +18,7 @@ jobs:
     # Oldest supported release, so the binary also runs on newer ones.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -49,7 +49,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: pacman -Syu --noconfirm --needed git gtk3 xorg-server-xvfb xorg-xauth xdotool ttf-dejavu
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build package
         run: |
           [[ $GITHUB_REF == refs/tags/v* ]] && export TEEXT_VERSION=${GITHUB_REF_NAME#v}
@@ -72,7 +72,7 @@ jobs:
     name: macOS (.dmg, universal)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build package
         run: |
           version=0.0.0
