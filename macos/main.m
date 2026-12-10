@@ -41,11 +41,24 @@ static NSFont *editorFont(void) {
     window.releasedWhenClosed = NO;
     window.animationBehavior = NSWindowAnimationBehaviorNone;  // appear instantly
 
-    NSScrollView *scroll = [NSTextView scrollableTextView];
+    // Build a TextKit 1 view directly. +scrollableTextView makes a TextKit 2 view on
+    // macOS 12+, which AppKit throws away and rebuilds as soon as layoutManager is used.
+    NSTextStorage *storage = [NSTextStorage new];
+    NSLayoutManager *layout = [NSLayoutManager new];
+    layout.allowsNonContiguousLayout = YES;  // keeps big files fast
+    [storage addLayoutManager:layout];
+    NSTextContainer *container = [[NSTextContainer alloc] initWithSize:NSMakeSize(700, CGFLOAT_MAX)];
+    [layout addTextContainer:container];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 700, 500)];
+    scroll.hasVerticalScroller = YES;
     scroll.hasHorizontalScroller = YES;
     scroll.autohidesScrollers = YES;
-    _view = scroll.documentView;
-    _view.layoutManager.allowsNonContiguousLayout = YES;  // keeps big files fast
+    scroll.borderType = NSNoBorder;
+    _view = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, scroll.contentSize.height)
+                                textContainer:container];
+    _view.minSize = NSMakeSize(0, scroll.contentSize.height);
+    _view.verticallyResizable = YES;
+    scroll.documentView = _view;
     _view.richText = NO;
     _view.allowsUndo = YES;
     _view.usesFindBar = YES;
@@ -112,12 +125,22 @@ static NSFont *editorFont(void) {
     _encoding = enc;
 
     // Edit with LF; restore CRLF on save, but only if the file used it consistently.
-    NSString *lf = [s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"
-                                                   options:NSLiteralSearch range:NSMakeRange(0, s.length)];
-    NSUInteger pairs = s.length - lf.length;
-    NSUInteger newlines = [lf componentsSeparatedByString:@"\n"].count - 1;
-    _crlf = pairs > 0 && pairs == newlines;
-    if (_crlf) s = lf;
+    // Most files have no \r at all, so skip the work for them.
+    _crlf = NO;
+    if ([s rangeOfString:@"\r" options:NSLiteralSearch].location != NSNotFound) {
+        NSString *lf = [s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"
+                                                       options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+        NSUInteger pairs = s.length - lf.length;
+        NSUInteger newlines = 0, len = lf.length;
+        unichar buf[4096];
+        for (NSUInteger i = 0; i < len; i += 4096) {
+            NSUInteger n = MIN(4096, len - i);
+            [lf getCharacters:buf range:NSMakeRange(i, n)];
+            for (NSUInteger j = 0; j < n; j++) newlines += buf[j] == '\n';
+        }
+        _crlf = pairs > 0 && pairs == newlines;
+        if (_crlf) s = lf;
+    }
 
     if (_view) _view.string = s;  // Revert To Saved
     else _text = s;

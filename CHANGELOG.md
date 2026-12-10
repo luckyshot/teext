@@ -3,6 +3,8 @@
 ## Unreleased
 
 - New app icon on macOS and Linux
+- macOS: large files open about twice as fast (51 MB: 850 ms → 400 ms)
+- Smaller macOS app icon file (465 KB → 243 KB)
 
 ## 0.1.0
 
