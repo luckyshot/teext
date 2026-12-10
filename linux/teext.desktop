@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Teext
+Comment=Tiny, fast plain-text editor
+Exec=teext %f
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;

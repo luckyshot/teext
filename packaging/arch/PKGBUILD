@@ -1,0 +1,20 @@
+# Builds from the checked-out source tree: cd packaging/arch && makepkg
+pkgname=teext
+pkgver=${TEEXT_VERSION:-0.1.0}
+pkgrel=1
+pkgdesc="Tiny, fast plain-text editor"
+arch=('x86_64')
+url="https://github.com/luckyshot/teext"
+license=('MIT')
+depends=('gtk3')
+makedepends=('gcc' 'make' 'pkgconf')
+options=('!debug')
+
+build() {
+  make -C "$startdir/../.." clean all
+}
+
+package() {
+  make -C "$startdir/../.." install PREFIX=/usr DESTDIR="$pkgdir"
+  install -Dm644 "$startdir/../../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

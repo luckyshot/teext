@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- Plain-text editing on macOS and Linux
+- Open, save, undo/redo and find
+- Adjustable font size and word wrap
+- macOS universal `.dmg`, Ubuntu `.deb` and Arch package

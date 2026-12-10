@@ -1,0 +1,116 @@
+name: Build
+
+# Every push and pull request builds and tests all packages.
+# Pushing a tag like v1.2.3 also publishes them as a GitHub release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    name: Ubuntu (.deb)
+    # Oldest supported release, so the binary also runs on newer ones.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev xvfb xauth xdotool
+      - name: Build package
+        run: |
+          version=0.0.0
+          [[ $GITHUB_REF == refs/tags/v* ]] && version=${GITHUB_REF_NAME#v}
+          make install PREFIX=/usr DESTDIR="$PWD/build/deb"
+          install -Dm644 LICENSE build/deb/usr/share/doc/teext/copyright
+          mkdir -p build/deb/DEBIAN
+          sed "s/@VERSION@/$version/" packaging/debian/control > build/deb/DEBIAN/control
+          dpkg-deb --root-owner-group --build build/deb "build/teext_${version}_amd64.deb"
+      - name: Install and test
+        run: |
+          sudo apt-get install -y ./build/*.deb
+          xvfb-run -a bash scripts/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu
+          path: build/*.deb
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux (.pkg.tar.zst)
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install dependencies
+        run: pacman -Syu --noconfirm --needed git gtk3 xorg-server-xvfb xorg-xauth xdotool ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Build package
+        run: |
+          [[ $GITHUB_REF == refs/tags/v* ]] && export TEEXT_VERSION=${GITHUB_REF_NAME#v}
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          cd packaging/arch
+          sudo -u builder --preserve-env=TEEXT_VERSION makepkg --nodeps --noconfirm
+        shell: bash
+      - name: Install and test
+        run: |
+          pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+          sudo -u builder xvfb-run -a bash scripts/smoke-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: packaging/arch/*.pkg.tar.zst
+          if-no-files-found: error
+
+  macos:
+    name: macOS (.dmg, universal)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build package
+        run: |
+          version=0.0.0
+          [[ $GITHUB_REF == refs/tags/v* ]] && version=${GITHUB_REF_NAME#v}
+          plutil -replace CFBundleShortVersionString -string "$version" macos/Info.plist
+          make
+          lipo build/Teext.app/Contents/MacOS/teext -verify_arch arm64 x86_64
+          codesign --verify --strict build/Teext.app
+          mkdir build/dmg
+          cp -R build/Teext.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname Teext -srcfolder build/dmg -format UDZO "build/Teext_${version}_universal.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ubuntu, arch, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            - **macOS** (Apple Silicon and Intel): open the `.dmg` and drag Teext to Applications. The app is not notarized, so see [Apple's instructions](https://support.apple.com/en-us/102445) if macOS blocks it.
+            - **Ubuntu 22.04+**: `sudo apt install ./teext_*_amd64.deb`
+            - **Arch Linux**: `sudo pacman -U teext-*.pkg.tar.zst`

@@ -1,0 +1,250 @@
+// Teext: a tiny plain-text editor. macOS version (AppKit).
+#import <Cocoa/Cocoa.h>
+
+static NSString *const kFontSize = @"FontSize";
+static NSString *const kWrap = @"WordWrap";
+static NSString *const kViewChanged = @"TeextViewChanged";
+static const CGFloat kDefaultSize = 13;
+
+static NSFont *editorFont(void) {
+    CGFloat size = [NSUserDefaults.standardUserDefaults doubleForKey:kFontSize];
+    return [NSFont userFixedPitchFontOfSize:size];
+}
+
+@interface Document : NSDocument
+@end
+
+@implementation Document {
+    NSString *_text;              // contents until the window exists
+    NSStringEncoding _encoding;
+    BOOL _crlf;
+    NSTextView *_view;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        _text = @"";
+        _encoding = NSUTF8StringEncoding;
+    }
+    return self;
+}
+
++ (BOOL)autosavesInPlace { return NO; }  // classic behaviour: nothing is saved until you ask
+
+- (void)makeWindowControllers {
+    NSWindow *window = [[NSWindow alloc]
+        initWithContentRect:NSMakeRect(0, 0, 700, 500)
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                            NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+                    backing:NSBackingStoreBuffered
+                      defer:YES];
+    window.releasedWhenClosed = NO;
+
+    NSScrollView *scroll = [NSTextView scrollableTextView];
+    scroll.hasHorizontalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    _view = scroll.documentView;
+    _view.layoutManager.allowsNonContiguousLayout = YES;  // keeps big files fast
+    _view.richText = NO;
+    _view.allowsUndo = YES;
+    _view.usesFindBar = YES;
+    _view.incrementalSearchingEnabled = YES;
+    _view.automaticQuoteSubstitutionEnabled = NO;
+    _view.automaticDashSubstitutionEnabled = NO;
+    _view.automaticTextReplacementEnabled = NO;
+    _view.automaticSpellingCorrectionEnabled = NO;
+    _view.continuousSpellCheckingEnabled = NO;
+    _view.smartInsertDeleteEnabled = NO;
+    _view.textContainerInset = NSMakeSize(2, 4);
+    _view.font = editorFont();
+    _view.string = _text;
+    _view.selectedRange = NSMakeRange(0, 0);
+    _text = nil;
+
+    window.contentView = scroll;
+    [self applyViewSettings];
+    [window center];
+    [window makeFirstResponder:_view];
+
+    NSWindowController *wc = [[NSWindowController alloc] initWithWindow:window];
+    wc.shouldCascadeWindows = YES;
+    [self addWindowController:wc];
+    // allowsUndo registers edits here, which also drives the "edited" state.
+    window.delegate = (id<NSWindowDelegate>)self;
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(applyViewSettings)
+                                               name:kViewChanged
+                                             object:nil];
+}
+
+- (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)window { return self.undoManager; }
+
+- (void)applyViewSettings {
+    BOOL wrap = [NSUserDefaults.standardUserDefaults boolForKey:kWrap];
+    NSScrollView *scroll = _view.enclosingScrollView;
+    NSSize size = scroll.contentSize;
+    _view.font = editorFont();
+    _view.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    _view.horizontallyResizable = !wrap;
+    _view.autoresizingMask = wrap ? NSViewWidthSizable : NSViewNotSizable;
+    _view.textContainer.widthTracksTextView = wrap;
+    _view.textContainer.containerSize = NSMakeSize(wrap ? size.width : CGFLOAT_MAX, CGFLOAT_MAX);
+    if (wrap) [_view setFrameSize:NSMakeSize(size.width, _view.frame.size.height)];
+    else [_view sizeToFit];
+}
+
+- (BOOL)readFromData:(NSData *)data ofType:(NSString *)type error:(NSError **)error {
+    NSStringEncoding enc = NSUTF8StringEncoding;
+    NSString *s = [[NSString alloc] initWithData:data encoding:enc];
+    if (!s) {
+        enc = [NSString stringEncodingForData:data
+                              encodingOptions:@{NSStringEncodingDetectionAllowLossyKey: @NO}
+                              convertedString:&s
+                          usedLossyConversion:NULL];
+    }
+    if (!s || !enc) {
+        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain
+                                                code:NSFileReadUnknownStringEncodingError
+                                            userInfo:nil];
+        return NO;
+    }
+    _encoding = enc;
+
+    // Edit with LF; restore CRLF on save, but only if the file used it consistently.
+    NSString *lf = [s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"
+                                                   options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+    NSUInteger pairs = s.length - lf.length;
+    NSUInteger newlines = [lf componentsSeparatedByString:@"\n"].count - 1;
+    _crlf = pairs > 0 && pairs == newlines;
+    if (_crlf) s = lf;
+
+    if (_view) _view.string = s;  // Revert To Saved
+    else _text = s;
+    return YES;
+}
+
+- (NSData *)dataOfType:(NSString *)type error:(NSError **)error {
+    [_view breakUndoCoalescing];
+    NSString *s = _view ? _view.string : _text;
+    if (_crlf) s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"
+                                                   options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+    NSData *data = [s dataUsingEncoding:_encoding];
+    if (!data) {  // new characters don't fit the original encoding
+        _encoding = NSUTF8StringEncoding;
+        data = [s dataUsingEncoding:_encoding];
+    }
+    return data;
+}
+
+@end
+
+@interface AppDelegate : NSObject <NSApplicationDelegate>
+@end
+
+@implementation AppDelegate
+
+- (void)setSize:(CGFloat)size {
+    [NSUserDefaults.standardUserDefaults setDouble:MAX(8, MIN(size, 96)) forKey:kFontSize];
+    [NSNotificationCenter.defaultCenter postNotificationName:kViewChanged object:nil];
+}
+- (void)bigger:(id)sender { [self setSize:editorFont().pointSize + 1]; }
+- (void)smaller:(id)sender { [self setSize:editorFont().pointSize - 1]; }
+- (void)actualSize:(id)sender { [self setSize:kDefaultSize]; }
+
+- (void)toggleWrap:(id)sender {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    [d setBool:![d boolForKey:kWrap] forKey:kWrap];
+    [NSNotificationCenter.defaultCenter postNotificationName:kViewChanged object:nil];
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(toggleWrap:))
+        item.state = [NSUserDefaults.standardUserDefaults boolForKey:kWrap];
+    return YES;
+}
+
+@end
+
+static NSMenu *addMenu(NSMenu *bar, NSString *title) {
+    NSMenuItem *item = [bar addItemWithTitle:title action:NULL keyEquivalent:@""];
+    item.submenu = [[NSMenu alloc] initWithTitle:title];
+    return item.submenu;
+}
+
+// An uppercase key means Shift is required.
+static NSMenuItem *add(NSMenu *menu, NSString *title, SEL action, NSString *key) {
+    return [menu addItemWithTitle:title action:action keyEquivalent:key];
+}
+
+static void buildMenus(void) {
+    NSMenu *bar = [NSMenu new];
+
+    NSMenu *app = addMenu(bar, @"Teext");
+    add(app, @"About Teext", @selector(orderFrontStandardAboutPanel:), @"");
+    [app addItem:NSMenuItem.separatorItem];
+    add(app, @"Hide Teext", @selector(hide:), @"h");
+    add(app, @"Quit Teext", @selector(terminate:), @"q");
+
+    NSMenu *file = addMenu(bar, @"File");
+    add(file, @"New", @selector(newDocument:), @"n");
+    add(file, @"Open…", @selector(openDocument:), @"o");
+    [file addItem:NSMenuItem.separatorItem];
+    add(file, @"Close", @selector(performClose:), @"w");
+    add(file, @"Save", @selector(saveDocument:), @"s");
+    add(file, @"Save As…", @selector(saveDocumentAs:), @"S");
+    add(file, @"Revert to Saved", @selector(revertDocumentToSaved:), @"");
+    [file addItem:NSMenuItem.separatorItem];
+    add(file, @"Print…", @selector(print:), @"p");
+
+    NSMenu *edit = addMenu(bar, @"Edit");
+    add(edit, @"Undo", NSSelectorFromString(@"undo:"), @"z");
+    add(edit, @"Redo", NSSelectorFromString(@"redo:"), @"Z");
+    [edit addItem:NSMenuItem.separatorItem];
+    add(edit, @"Cut", @selector(cut:), @"x");
+    add(edit, @"Copy", @selector(copy:), @"c");
+    add(edit, @"Paste", @selector(paste:), @"v");
+    add(edit, @"Select All", @selector(selectAll:), @"a");
+    [edit addItem:NSMenuItem.separatorItem];
+    SEL find = @selector(performTextFinderAction:);
+    add(edit, @"Find…", find, @"f").tag = NSTextFinderActionShowFindInterface;
+    NSMenuItem *replace = add(edit, @"Find and Replace…", find, @"f");
+    replace.tag = NSTextFinderActionShowReplaceInterface;
+    replace.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+    add(edit, @"Find Next", find, @"g").tag = NSTextFinderActionNextMatch;
+    add(edit, @"Find Previous", find, @"G").tag = NSTextFinderActionPreviousMatch;
+
+    NSMenu *view = addMenu(bar, @"View");
+    add(view, @"Bigger", @selector(bigger:), @"+");
+    NSMenuItem *alt = add(view, @"Bigger", @selector(bigger:), @"=");  // ⌘= without Shift
+    alt.hidden = YES;
+    alt.allowsKeyEquivalentWhenHidden = YES;
+    add(view, @"Smaller", @selector(smaller:), @"-");
+    add(view, @"Actual Size", @selector(actualSize:), @"0");
+    [view addItem:NSMenuItem.separatorItem];
+    add(view, @"Word Wrap", @selector(toggleWrap:), @"");
+
+    NSMenu *window = addMenu(bar, @"Window");
+    add(window, @"Minimize", @selector(performMiniaturize:), @"m");
+    add(window, @"Zoom", @selector(performZoom:), @"");
+
+    NSApp.mainMenu = bar;
+    NSApp.windowsMenu = window;
+}
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            kFontSize: @(kDefaultSize),
+            kWrap: @YES,
+            @"NSQuitAlwaysKeepsWindows": @NO,  // don't restore old windows: faster start
+        }];
+        [NSApplication sharedApplication];
+        static AppDelegate *delegate;
+        delegate = [AppDelegate new];
+        NSApp.delegate = delegate;
+        NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
+        buildMenus();
+        [NSApp run];
+    }
+    return 0;
+}
