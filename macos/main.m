@@ -39,6 +39,7 @@ static NSFont *editorFont(void) {
                     backing:NSBackingStoreBuffered
                       defer:YES];
     window.releasedWhenClosed = NO;
+    window.animationBehavior = NSWindowAnimationBehaviorNone;  // appear instantly
 
     NSScrollView *scroll = [NSTextView scrollableTextView];
     scroll.hasHorizontalScroller = YES;

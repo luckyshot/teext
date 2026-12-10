@@ -6,4 +6,4 @@ Exec=teext %f
 Icon=accessories-text-editor
 Terminal=false
 Categories=Utility;TextEditor;
-MimeType=text/plain;
+MimeType=text/plain;text/markdown;text/csv;text/x-log;text/x-csrc;text/x-chdr;text/x-python;application/x-shellscript;application/json;application/xml;application/yaml;application/toml;

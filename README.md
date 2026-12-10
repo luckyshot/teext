@@ -20,6 +20,13 @@ Get the latest version from [Releases](https://github.com/luckyshot/teext/releas
 
 The macOS app is not notarized by Apple. If macOS blocks it, follow [Apple's instructions for opening an app you trust](https://support.apple.com/en-us/102445).
 
+## Open files with Teext
+
+- **macOS:** with Teext in Applications, right-click a file and choose **Open With → Teext**. To make it the default for a file type, choose **Get Info**, pick Teext under **Open with**, then click **Change All**.
+- **Linux:** after installing a package, right-click a text file and choose Teext under **Open With**.
+
+On macOS, Teext keeps running after you close its last window, so the next file opens even faster. Press ⌘Q to quit it completely.
+
 ## Features
 
 Open, save, undo/redo, find, word wrap and adjustable font size. Font size and word wrap are remembered. Files with Windows (CRLF) line endings keep them when saved.
