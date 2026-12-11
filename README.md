@@ -58,12 +58,12 @@ Time from opening a file until its window is on screen, measured the same way fo
 
 | | Teext | TextEdit |
 |---|---:|---:|
-| Open a 1 KB file | 348 ms | 399 ms |
-| Open a 5 MB file | 363 ms | 433 ms |
-| Open a 50 MB file | 458 ms | 656 ms |
+| Open a 1 KB file | 379 ms | 414 ms |
+| Open a 5 MB file | 385 ms | 454 ms |
+| Open a 50 MB file | 479 ms | 660 ms |
 | Memory with a 1 KB file open | 28 MB | 28 MB |
-| Memory with a 5 MB file open | 38 MB | 35 MB |
-| Memory with a 50 MB file open | 127 MB | 78 MB |
+| Memory with a 5 MB file open | 33 MB | 35 MB |
+| Memory with a 50 MB file open | 80 MB | 78 MB |
 | App size on disk | 384 KB | 904 KB |
 
 Measured on an Apple M5 with macOS 27.2, Teext 0.1.0 plus unreleased changes. Most of a launch is macOS loading its own frameworks, which both apps share, so the gap is widest with big files. Teext also stays running after its last window closes, so opening the next file skips the launch entirely. Run `swift scripts/benchmark-macos.swift` to measure on your Mac.

@@ -16,6 +16,7 @@ static NSFont *editorFont(void) {
 
 @implementation Document {
     NSString *_text;              // contents until the window exists
+    NSData *_bytes;               // the file _text may point into, kept alive until then
     NSStringEncoding _encoding;
     BOOL _crlf;
     NSTextView *_view;
@@ -74,6 +75,7 @@ static NSFont *editorFont(void) {
     _view.string = _text;
     _view.selectedRange = NSMakeRange(0, 0);
     _text = nil;
+    _bytes = nil;
 
     window.contentView = scroll;
     [self applyViewSettings];
@@ -107,9 +109,19 @@ static NSFont *editorFont(void) {
     else [_view sizeToFit];
 }
 
+// Map the file rather than copying it into memory, then (for UTF-8) decode it in place.
+// The text view keeps its own copy of the text, so for big files this avoids two other
+// full-size copies, which malloc would keep cached after they're freed.
+- (BOOL)readFromURL:(NSURL *)url ofType:(NSString *)type error:(NSError **)error {
+    NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:error];
+    return data && [self readFromData:data ofType:type error:error];
+}
+
 - (BOOL)readFromData:(NSData *)data ofType:(NSString *)type error:(NSError **)error {
     NSStringEncoding enc = NSUTF8StringEncoding;
-    NSString *s = [[NSString alloc] initWithData:data encoding:enc];
+    // Returns nil if the bytes aren't valid UTF-8. The string points into data.
+    NSString *s = [[NSString alloc] initWithBytesNoCopy:(void *)data.bytes length:data.length
+                                               encoding:enc freeWhenDone:NO];
     if (!s) {
         enc = [NSString stringEncodingForData:data
                               encodingOptions:@{NSStringEncodingDetectionAllowLossyKey: @NO}
@@ -142,8 +154,8 @@ static NSFont *editorFont(void) {
         if (_crlf) s = lf;
     }
 
-    if (_view) _view.string = s;  // Revert To Saved
-    else _text = s;
+    if (_view) _view.string = s;  // Revert To Saved: the view copies it now
+    else { _text = s; _bytes = data; }
     return YES;
 }
 
