@@ -4,6 +4,7 @@
 static NSString *const kFontSize = @"FontSize";
 static NSString *const kWrap = @"WordWrap";
 static NSString *const kViewChanged = @"TeextViewChanged";
+static NSString *const kWindowSize = @"WindowSize";
 static const CGFloat kDefaultSize = 13;
 
 static NSFont *editorFont(void) {
@@ -34,14 +35,18 @@ static NSFont *editorFont(void) {
 + (BOOL)autosavesInPlace { return NO; }  // classic behaviour: nothing is saved until you ask
 
 - (void)makeWindowControllers {
+    // Reuse the last window size, not the position: new windows cascade.
+    NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:kWindowSize];
+    NSSize size = saved ? NSSizeFromString(saved) : NSMakeSize(700, 500);
     NSWindow *window = [[NSWindow alloc]
-        initWithContentRect:NSMakeRect(0, 0, 700, 500)
+        initWithContentRect:NSMakeRect(0, 0, MAX(size.width, 200), MAX(size.height, 100))
                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                             NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                     backing:NSBackingStoreBuffered
                       defer:YES];
     window.releasedWhenClosed = NO;
     window.animationBehavior = NSWindowAnimationBehaviorNone;  // appear instantly
+    window.tabbingIdentifier = @"Teext";
 
     // Build a TextKit 1 view directly. +scrollableTextView makes a TextKit 2 view on
     // macOS 12+, which AppKit throws away and rebuilds as soon as layoutManager is used.
@@ -61,6 +66,7 @@ static NSFont *editorFont(void) {
     _view.minSize = NSMakeSize(0, scroll.contentSize.height);
     _view.verticallyResizable = YES;
     scroll.documentView = _view;
+    _view.delegate = (id<NSTextViewDelegate>)self;
     _view.richText = NO;
     _view.allowsUndo = YES;
     _view.usesFindBar = YES;
@@ -92,6 +98,52 @@ static NSFont *editorFont(void) {
                                            selector:@selector(applyViewSettings)
                                                name:kViewChanged
                                              object:nil];
+}
+
+- (void)windowDidEndLiveResize:(NSNotification *)n {
+    NSWindow *w = n.object;
+    [NSUserDefaults.standardUserDefaults setObject:NSStringFromSize(w.contentLayoutRect.size)
+                                            forKey:kWindowSize];
+}
+
+// Return keeps the current line's indentation.
+- (BOOL)textView:(NSTextView *)tv doCommandBySelector:(SEL)sel {
+    if (sel != @selector(insertNewline:)) return NO;
+    NSString *s = tv.string;
+    NSUInteger at = tv.selectedRange.location;
+    NSRange line = [s lineRangeForRange:NSMakeRange(at, 0)];
+    NSUInteger end = line.location;
+    while (end < at && ([s characterAtIndex:end] == ' ' || [s characterAtIndex:end] == '\t')) end++;
+    NSString *indent = [s substringWithRange:NSMakeRange(line.location, end - line.location)];
+    [tv insertText:[@"\n" stringByAppendingString:indent] replacementRange:tv.selectedRange];
+    return YES;
+}
+
+- (void)goToLine:(id)sender {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Go to Line";
+    [alert addButtonWithTitle:@"Go"];
+    [alert addButtonWithTitle:@"Cancel"];
+    NSTextField *field = [NSTextField textFieldWithString:@""];
+    field.frame = NSMakeRect(0, 0, 200, 24);
+    field.placeholderString = @"Line number";
+    alert.accessoryView = field;
+    alert.window.initialFirstResponder = field;
+    [alert beginSheetModalForWindow:_view.window completionHandler:^(NSModalResponse r) {
+        NSInteger target = field.integerValue;
+        if (r != NSAlertFirstButtonReturn || target < 1) return;
+        NSString *s = self->_view.string;
+        NSUInteger start = 0, len = s.length;
+        for (NSInteger n = 1; n < target && start < len; n++) {
+            NSRange nl = [s rangeOfString:@"\n" options:NSLiteralSearch range:NSMakeRange(start, len - start)];
+            if (nl.location == NSNotFound) break;
+            start = NSMaxRange(nl);
+        }
+        NSRange line = [s lineRangeForRange:NSMakeRange(start, 0)];
+        self->_view.selectedRange = NSMakeRange(line.location, 0);
+        [self->_view scrollRangeToVisible:line];
+        [self->_view showFindIndicatorForRange:line];
+    }];
 }
 
 - (NSUndoManager *)windowWillReturnUndoManager:(NSWindow *)window { return self.undoManager; }
@@ -196,6 +248,16 @@ static NSFont *editorFont(void) {
 - (void)smaller:(id)sender { [self setSize:editorFont().pointSize - 1]; }
 - (void)actualSize:(id)sender { [self setSize:kDefaultSize]; }
 
+// New Tab: a new document in a tab of the front window.
+- (void)newTab:(id)sender {
+    NSWindow *front = NSApp.mainWindow;
+    NSDocument *doc = [NSDocumentController.sharedDocumentController openUntitledDocumentAndDisplay:NO error:NULL];
+    [doc makeWindowControllers];
+    NSWindow *w = doc.windowControllers.firstObject.window;
+    if (front && w) [front addTabbedWindow:w ordered:NSWindowAbove];
+    [doc showWindows];
+}
+
 - (void)toggleWrap:(id)sender {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [d setBool:![d boolForKey:kWrap] forKey:kWrap];
@@ -232,7 +294,11 @@ static void buildMenus(void) {
 
     NSMenu *file = addMenu(bar, @"File");
     add(file, @"New", @selector(newDocument:), @"n");
+    add(file, @"New Tab", @selector(newTab:), @"t");
     add(file, @"Open…", @selector(openDocument:), @"o");
+    // AppKit fills a menu that holds a Clear Menu item with recent documents.
+    NSMenu *recent = addMenu(file, @"Open Recent");
+    add(recent, @"Clear Menu", @selector(clearRecentDocuments:), @"");
     [file addItem:NSMenuItem.separatorItem];
     add(file, @"Close", @selector(performClose:), @"w");
     add(file, @"Save", @selector(saveDocument:), @"s");
@@ -257,6 +323,7 @@ static void buildMenus(void) {
     replace.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
     add(edit, @"Find Next", find, @"g").tag = NSTextFinderActionNextMatch;
     add(edit, @"Find Previous", find, @"G").tag = NSTextFinderActionPreviousMatch;
+    add(edit, @"Go to Line…", @selector(goToLine:), @"l");
 
     NSMenu *view = addMenu(bar, @"View");
     add(view, @"Bigger", @selector(bigger:), @"+");
@@ -271,6 +338,11 @@ static void buildMenus(void) {
     NSMenu *window = addMenu(bar, @"Window");
     add(window, @"Minimize", @selector(performMiniaturize:), @"m");
     add(window, @"Zoom", @selector(performZoom:), @"");
+    [window addItem:NSMenuItem.separatorItem];
+    add(window, @"Show Previous Tab", @selector(selectPreviousTab:), @"{");
+    add(window, @"Show Next Tab", @selector(selectNextTab:), @"}");
+    add(window, @"Move Tab to New Window", @selector(moveTabToNewWindow:), @"");
+    add(window, @"Merge All Windows", @selector(mergeAllWindows:), @"");
 
     NSApp.mainMenu = bar;
     NSApp.windowsMenu = window;

@@ -31,16 +31,20 @@ On macOS, Teext keeps running after you close its last window, so the next file 
 
 ## Features
 
-Open, save, undo/redo, find, word wrap and adjustable font size. Font size and word wrap are remembered. Files with Windows (CRLF) line endings keep them when saved.
+Open, save, undo/redo, find, word wrap and adjustable font size. Font size and word wrap are remembered. Pressing Return keeps the current line's indentation. Files with Windows (CRLF) line endings keep them when saved.
+
+On macOS there's also Open Recent, tabs, Go to Line, and new windows open at the size you last used.
 
 | Action | macOS | Linux |
 |---|---|---|
 | New window | ⌘N | Ctrl+N |
+| New tab | ⌘T | not available |
 | Open | ⌘O | Ctrl+O |
 | Save / Save as | ⌘S / ⇧⌘S | Ctrl+S / Ctrl+Shift+S |
 | Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | Ctrl+F / Ctrl+G / Ctrl+Shift+G |
 | Find and replace | ⌥⌘F | not available |
+| Go to line | ⌘L | not available |
 | Bigger / smaller / default text | ⌘+ / ⌘- / ⌘0 | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Toggle word wrap | View menu | Ctrl+R |
 

@@ -287,6 +287,28 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
         gtk_widget_grab_focus(view);
         return TRUE;
     }
+    // Return keeps the current line's indentation.
+    if ((key == GDK_KEY_Return || key == GDK_KEY_KP_Enter) && gtk_widget_has_focus(view) &&
+        !(ev->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK))) {
+        GtkTextIter at, start, end;
+        gtk_text_buffer_get_iter_at_mark(buffer, &at, gtk_text_buffer_get_insert(buffer));
+        start = end = at;
+        gtk_text_iter_set_line_offset(&start, 0);
+        end = start;
+        while (gtk_text_iter_compare(&end, &at) < 0 &&
+               (gtk_text_iter_get_char(&end) == ' ' || gtk_text_iter_get_char(&end) == '\t'))
+            gtk_text_iter_forward_char(&end);
+        char *indent = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+        char *text = g_strconcat("\n", indent, NULL);
+        gtk_text_buffer_begin_user_action(buffer);
+        gtk_text_buffer_delete_selection(buffer, TRUE, TRUE);
+        gtk_text_buffer_insert_interactive_at_cursor(buffer, text, -1, TRUE);
+        gtk_text_buffer_end_user_action(buffer);
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(view), gtk_text_buffer_get_insert(buffer));
+        g_free(text);
+        g_free(indent);
+        return TRUE;
+    }
     if (!(ev->state & GDK_CONTROL_MASK)) return FALSE;
     gboolean in_text = gtk_widget_has_focus(view);
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Return keeps the current line's indentation
+- macOS: Open Recent menu
+- macOS: tabs (File → New Tab, ⌘T) and tab commands in the Window menu
+- macOS: Go to Line (⌘L)
+- macOS: new windows open at the size you last used
+
 ## 0.1.1 (2026-12-11)
 
 - macOS: UTF-8 files that start with a byte-order mark keep it when saved
