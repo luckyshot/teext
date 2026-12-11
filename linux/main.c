@@ -362,6 +362,13 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
         g_free(indent);
         return TRUE;
     }
+    // Alt+A: Replace All, while the replace controls are showing.
+    if (key == GDK_KEY_a && (ev->state & GDK_MOD1_MASK) && !(ev->state & GDK_CONTROL_MASK) &&
+        gtk_search_bar_get_search_mode(GTK_SEARCH_BAR(search_bar)) &&
+        gtk_widget_get_visible(replace_box)) {
+        replace_all();
+        return TRUE;
+    }
     if (!(ev->state & GDK_CONTROL_MASK)) return FALSE;
     gboolean in_text = gtk_widget_has_focus(view);
 
@@ -447,8 +454,8 @@ int main(int argc, char **argv) {
     gtk_box_pack_start(GTK_BOX(replace_box), replace_entry, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(replace_box), replace_button, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(replace_box), all_button, FALSE, FALSE, 0);
+    gtk_widget_show_all(replace_box);  // show_all skips widgets marked no_show_all, so mark it after
     gtk_widget_set_no_show_all(replace_box, TRUE);
-    gtk_widget_show_all(replace_box);
     gtk_widget_hide(replace_box);
     GtkWidget *bar_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_box_pack_start(GTK_BOX(bar_box), search_entry, FALSE, FALSE, 0);
