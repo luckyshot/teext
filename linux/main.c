@@ -208,6 +208,11 @@ static gboolean save(gboolean save_as) {
     gtk_text_buffer_get_bounds(buffer, &a, &z);
     char *text = gtk_text_buffer_get_text(buffer, &a, &z, TRUE);
     if (crlf) {
+        // Pasted text may already have CRLF: normalise it to LF first.
+        char *out = text;
+        for (char *in = text; *in; in++)
+            if (!(in[0] == '\r' && in[1] == '\n')) *out++ = *in;
+        *out = 0;
         char **lines = g_strsplit(text, "\n", -1);
         g_free(text);
         text = g_strjoinv("\r\n", lines);
@@ -290,6 +295,8 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
     // Return keeps the current line's indentation.
     if ((key == GDK_KEY_Return || key == GDK_KEY_KP_Enter) && gtk_widget_has_focus(view) &&
         !(ev->state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK))) {
+        // An input method composing text uses Return to confirm it: let it go first.
+        if (gtk_text_view_im_context_filter_keypress(GTK_TEXT_VIEW(view), ev)) return TRUE;
         GtkTextIter at, start, end;
         gtk_text_buffer_get_iter_at_mark(buffer, &at, gtk_text_buffer_get_insert(buffer));
         start = end = at;

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pasting text with Windows line endings into a Windows-style file no longer adds stray characters when saved
+- Linux: Return confirms text being composed with an input method instead of starting a new line
+
 ## 0.1.2 (2026-12-11)
 
 - Return keeps the current line's indentation

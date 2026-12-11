@@ -218,8 +218,12 @@ static NSFont *editorFont(void) {
 - (NSData *)dataOfType:(NSString *)type error:(NSError **)error {
     [_view breakUndoCoalescing];
     NSString *s = _view ? _view.string : _text;
-    if (_crlf) s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"
-                                                   options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+    if (_crlf) {  // pasted text may already have CRLF: normalise it first
+        s = [s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"
+                                            options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+        s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"
+                                            options:NSLiteralSearch range:NSMakeRange(0, s.length)];
+    }
     NSData *data = [s dataUsingEncoding:_encoding];
     if (!data) {  // new characters don't fit the original encoding
         _encoding = NSUTF8StringEncoding;

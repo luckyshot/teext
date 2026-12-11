@@ -32,6 +32,13 @@ expect 'one\r\ntwo\r\n' "undo"
 xdotool key ctrl+shift+z ctrl+s
 expect 'Xone\r\ntwo\r\n' "redo"
 
+xdotool key ctrl+End
+xdotool type '  a'
+xdotool key Return
+xdotool type b
+xdotool key ctrl+s
+expect 'Xone\r\ntwo\r\n  a\r\n  b' "Return keeps indentation"
+
 xdotool key ctrl+plus
 sleep 1
 grep -q '^font_size=12$' "$XDG_CONFIG_HOME/teext.ini"
