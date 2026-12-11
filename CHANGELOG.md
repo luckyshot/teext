@@ -1,13 +1,6 @@
 # Changelog
 
-## Unreleased
-
-- New app icon on macOS and Linux
-- macOS: large files open about twice as fast (51 MB: 850 ms → 400 ms)
-- macOS: big files use much less memory (50 MB file: 127 MB → 80 MB)
-- Smaller macOS app icon file (465 KB → 243 KB)
-
-## 0.1.0
+## 0.1.0 (2026-12-11)
 
 First release.
 
@@ -15,4 +8,6 @@ First release.
 - Open, save, undo/redo and find
 - "Open With" support from the file manager
 - Adjustable font size and word wrap
+- App icon
+- Opens big files quickly and with little memory on macOS (a 50 MB file opens in under half a second)
 - macOS universal `.dmg`, Ubuntu `.deb` and Arch package
