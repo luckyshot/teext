@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-11)
 
 - macOS: UTF-8 files that start with a byte-order mark keep it when saved
 
