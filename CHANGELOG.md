@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2026-12-11)
 
 - Return keeps the current line's indentation
 - macOS: Open Recent menu
