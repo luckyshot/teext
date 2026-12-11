@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 (2026-12-11)
 
 - Linux: find and replace (Ctrl+H), with Replace All undone in one step
 
