@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- macOS: UTF-8 files that start with a byte-order mark keep it when saved
+
 ## 0.1.0 (2026-12-11)
 
 First release.

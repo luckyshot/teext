@@ -19,6 +19,7 @@ static NSFont *editorFont(void) {
     NSData *_bytes;               // the file _text may point into, kept alive until then
     NSStringEncoding _encoding;
     BOOL _crlf;
+    BOOL _bom;                    // UTF-8 file started with a byte-order mark
     NSTextView *_view;
 }
 
@@ -135,6 +136,9 @@ static NSFont *editorFont(void) {
         return NO;
     }
     _encoding = enc;
+    // Decoding drops a UTF-8 byte-order mark, so remember it and write it back on save.
+    const unsigned char *b = data.bytes;
+    _bom = enc == NSUTF8StringEncoding && data.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF;
 
     // Edit with LF; restore CRLF on save, but only if the file used it consistently.
     // Most files have no \r at all, so skip the work for them.
@@ -168,6 +172,11 @@ static NSFont *editorFont(void) {
     if (!data) {  // new characters don't fit the original encoding
         _encoding = NSUTF8StringEncoding;
         data = [s dataUsingEncoding:_encoding];
+    }
+    if (_bom && _encoding == NSUTF8StringEncoding && ![s hasPrefix:@"\uFEFF"]) {
+        NSMutableData *withBOM = [NSMutableData dataWithBytes:"\xEF\xBB\xBF" length:3];
+        [withBOM appendData:data];
+        data = withBOM;
     }
     return data;
 }
