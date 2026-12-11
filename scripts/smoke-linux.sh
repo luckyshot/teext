@@ -39,6 +39,16 @@ xdotool type b
 xdotool key ctrl+s
 expect 'Xone\r\ntwo\r\n  a\r\n  b' "Return keeps indentation"
 
+xdotool key ctrl+h
+xdotool type o
+xdotool key Tab
+xdotool type 0
+xdotool key alt+a Escape ctrl+s
+expect 'X0ne\r\ntw0\r\n  a\r\n  b' "replace all"
+
+xdotool key ctrl+z ctrl+s
+expect 'Xone\r\ntwo\r\n  a\r\n  b' "undo replace all in one step"
+
 xdotool key ctrl+plus
 sleep 1
 grep -q '^font_size=12$' "$XDG_CONFIG_HOME/teext.ini"

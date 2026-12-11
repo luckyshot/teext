@@ -43,7 +43,7 @@ On macOS there's also Open Recent, tabs, Go to Line, and new windows open at the
 | Save / Save as | ⌘S / ⇧⌘S | Ctrl+S / Ctrl+Shift+S |
 | Undo / Redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Shift+Z |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | Ctrl+F / Ctrl+G / Ctrl+Shift+G |
-| Find and replace | ⌥⌘F | not available |
+| Find and replace | ⌥⌘F | Ctrl+H |
 | Go to line | ⌘L | not available |
 | Bigger / smaller / default text | ⌘+ / ⌘- / ⌘0 | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Toggle word wrap | View menu | Ctrl+R |

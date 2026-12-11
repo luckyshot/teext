@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Linux: find and replace (Ctrl+H), with Replace All undone in one step
+
 ## 0.1.3 (2026-12-11)
 
 - Pasting text with Windows line endings into a Windows-style file no longer adds stray characters when saved

@@ -12,7 +12,7 @@ typedef struct {
     int group;  // edits sharing a group are undone together
 } Edit;
 
-static GtkWidget *window, *view, *search_bar, *search_entry;
+static GtkWidget *window, *view, *search_bar, *search_entry, *replace_box, *replace_entry;
 static GtkTextBuffer *buffer;
 static GtkCssProvider *css;
 static char *path;
@@ -281,6 +281,52 @@ static void find(gboolean forward) {
 
 static void on_search_activate(GtkEntry *entry, gpointer u) { find(TRUE); }
 
+static const GtkTextSearchFlags search_flags = GTK_TEXT_SEARCH_CASE_INSENSITIVE | GTK_TEXT_SEARCH_TEXT_ONLY;
+
+// Replaces the selection if it is a match, then moves to the next match.
+static void replace_one(void) {
+    const char *q = gtk_entry_get_text(GTK_ENTRY(search_entry));
+    if (!*q) return;
+    GtkTextIter a, z, s, e;
+    if (gtk_text_buffer_get_selection_bounds(buffer, &a, &z) &&
+        gtk_text_iter_forward_search(&a, q, search_flags, &s, &e, &z) &&
+        gtk_text_iter_equal(&s, &a) && gtk_text_iter_equal(&e, &z)) {
+        gtk_text_buffer_begin_user_action(buffer);
+        gtk_text_buffer_delete(buffer, &a, &z);
+        gtk_text_buffer_insert(buffer, &a, gtk_entry_get_text(GTK_ENTRY(replace_entry)), -1);
+        gtk_text_buffer_end_user_action(buffer);
+        gtk_text_buffer_place_cursor(buffer, &a);
+    }
+    find(TRUE);
+}
+
+// Replaces every match as one undoable step.
+static void replace_all(void) {
+    const char *q = gtk_entry_get_text(GTK_ENTRY(search_entry));
+    if (!*q) return;
+    const char *with = gtk_entry_get_text(GTK_ENTRY(replace_entry));
+    GtkTextIter at, s, e;
+    gtk_text_buffer_get_start_iter(buffer, &at);
+    gtk_text_buffer_begin_user_action(buffer);
+    while (gtk_text_iter_forward_search(&at, q, search_flags, &s, &e, NULL)) {
+        gtk_text_buffer_delete(buffer, &s, &e);
+        gtk_text_buffer_insert(buffer, &s, with, -1);  // leaves s after the new text
+        at = s;
+    }
+    gtk_text_buffer_end_user_action(buffer);
+    gtk_text_buffer_place_cursor(buffer, &at);
+}
+
+static void on_replace_activate(GtkEntry *entry, gpointer u) { replace_one(); }
+static void on_replace_clicked(GtkButton *b, gpointer u) { replace_one(); }
+static void on_replace_all_clicked(GtkButton *b, gpointer u) { replace_all(); }
+
+static void show_search(gboolean replacing) {
+    gtk_widget_set_visible(replace_box, replacing);
+    gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(search_bar), TRUE);
+    gtk_widget_grab_focus(search_entry);
+}
+
 // ---- keyboard ----
 
 static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
@@ -346,10 +392,8 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
         if (!in_text) return FALSE;
         replay(redo_stack, undo_stack, FALSE);
         return TRUE;
-    case GDK_KEY_f:
-        gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(search_bar), TRUE);
-        gtk_widget_grab_focus(search_entry);
-        return TRUE;
+    case GDK_KEY_f: show_search(FALSE); return TRUE;
+    case GDK_KEY_h: show_search(TRUE); return TRUE;
     case GDK_KEY_g: find(!shift); return TRUE;
     case GDK_KEY_plus:
     case GDK_KEY_equal:
@@ -394,8 +438,23 @@ int main(int argc, char **argv) {
 
     search_entry = gtk_search_entry_new();
     gtk_entry_set_width_chars(GTK_ENTRY(search_entry), 30);
+    replace_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(replace_entry), "Replace with");
+    gtk_entry_set_width_chars(GTK_ENTRY(replace_entry), 20);
+    GtkWidget *replace_button = gtk_button_new_with_mnemonic("_Replace");
+    GtkWidget *all_button = gtk_button_new_with_mnemonic("Replace _All");
+    replace_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(replace_box), replace_entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(replace_box), replace_button, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(replace_box), all_button, FALSE, FALSE, 0);
+    gtk_widget_set_no_show_all(replace_box, TRUE);
+    gtk_widget_show_all(replace_box);
+    gtk_widget_hide(replace_box);
+    GtkWidget *bar_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_box_pack_start(GTK_BOX(bar_box), search_entry, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bar_box), replace_box, FALSE, FALSE, 0);
     search_bar = gtk_search_bar_new();
-    gtk_container_add(GTK_CONTAINER(search_bar), search_entry);
+    gtk_container_add(GTK_CONTAINER(search_bar), bar_box);
     gtk_search_bar_connect_entry(GTK_SEARCH_BAR(search_bar), GTK_ENTRY(search_entry));
 
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -410,6 +469,9 @@ int main(int argc, char **argv) {
     g_signal_connect(buffer, "end-user-action", G_CALLBACK(on_end), NULL);
     g_signal_connect(buffer, "changed", G_CALLBACK(on_changed), NULL);
     g_signal_connect(search_entry, "activate", G_CALLBACK(on_search_activate), NULL);
+    g_signal_connect(replace_entry, "activate", G_CALLBACK(on_replace_activate), NULL);
+    g_signal_connect(replace_button, "clicked", G_CALLBACK(on_replace_clicked), NULL);
+    g_signal_connect(all_button, "clicked", G_CALLBACK(on_replace_all_clicked), NULL);
     g_signal_connect(window, "key-press-event", G_CALLBACK(on_key), NULL);
     g_signal_connect(window, "delete-event", G_CALLBACK(on_close), NULL);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
