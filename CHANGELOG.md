@@ -3,6 +3,11 @@
 ## Unreleased
 
 - macOS: the File menu no longer shows Open Recent twice
+- macOS: Go to Line counts lines correctly in files with old Mac (CR) line breaks
+- Linux: Ctrl+Z undoes a word at a time instead of one character
+- Linux: Return takes the indentation of the line where the selection starts
+- Linux: shortcuts work with non-Latin keyboard layouts
+- Linux: less work per keystroke
 
 ## 0.1.4 (2026-12-11)
 

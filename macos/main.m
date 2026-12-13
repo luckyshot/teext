@@ -133,12 +133,10 @@ static NSFont *editorFont(void) {
         NSInteger target = field.integerValue;
         if (r != NSAlertFirstButtonReturn || target < 1) return;
         NSString *s = self->_view.string;
+        // Count lines the way the view does (\n, \r, \r\n, U+2028...).
         NSUInteger start = 0, len = s.length;
-        for (NSInteger n = 1; n < target && start < len; n++) {
-            NSRange nl = [s rangeOfString:@"\n" options:NSLiteralSearch range:NSMakeRange(start, len - start)];
-            if (nl.location == NSNotFound) break;
-            start = NSMaxRange(nl);
-        }
+        for (NSInteger n = 1; n < target && start < len; n++)
+            start = NSMaxRange([s lineRangeForRange:NSMakeRange(start, 0)]);
         NSRange line = [s lineRangeForRange:NSMakeRange(start, 0)];
         self->_view.selectedRange = NSMakeRange(line.location, 0);
         [self->_view scrollRangeToVisible:line];
@@ -227,7 +225,7 @@ static NSFont *editorFont(void) {
     NSData *data = [s dataUsingEncoding:_encoding];
     if (!data) {  // new characters don't fit the original encoding
         _encoding = NSUTF8StringEncoding;
-        data = [s dataUsingEncoding:_encoding];
+        data = [s dataUsingEncoding:_encoding allowLossyConversion:YES];  // lossy only for broken text
     }
     if (_bom && _encoding == NSUTF8StringEncoding && ![s hasPrefix:@"\uFEFF"]) {
         NSMutableData *withBOM = [NSMutableData dataWithBytes:"\xEF\xBB\xBF" length:3];

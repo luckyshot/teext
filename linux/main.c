@@ -10,13 +10,14 @@ typedef struct {
     int offset;
     char *text;
     int group;  // edits sharing a group are undone together
+    gboolean typing;  // a typed character that a following one may join
 } Edit;
 
 static GtkWidget *window, *view, *search_bar, *search_entry, *replace_box, *replace_entry;
 static GtkTextBuffer *buffer;
 static GtkCssProvider *css;
 static char *path;
-static gboolean crlf, wrap = TRUE, replaying;
+static gboolean crlf, wrap = TRUE, replaying, title_dirty;
 static int font_size = DEFAULT_SIZE;
 static GPtrArray *undo_stack, *redo_stack;
 static int group, saved_group, depth;
@@ -78,19 +79,34 @@ static int current_group(void) {
 
 static void update_title(void) {
     char *name = path ? g_filename_display_basename(path) : g_strdup("Untitled");
-    char *title = g_strdup_printf("%s%s - Teext", current_group() != saved_group ? "*" : "", name);
+    title_dirty = current_group() != saved_group;
+    char *title = g_strdup_printf("%s%s - Teext", title_dirty ? "*" : "", name);
     gtk_window_set_title(GTK_WINDOW(window), title);
     g_free(title);
     g_free(name);
 }
 
 static void record(gboolean insert, int offset, char *text) {
+    g_ptr_array_set_size(redo_stack, 0);
+    // A typed character (not a space) right after the last one joins its undo step,
+    // so Ctrl+Z takes back a word at a time. Never join a step that was saved.
+    gboolean typing = insert && depth == 1 && g_utf8_strlen(text, -1) == 1 &&
+                      !g_unichar_isspace(g_utf8_get_char(text));
+    Edit *last = undo_stack->len ? g_ptr_array_index(undo_stack, undo_stack->len - 1) : NULL;
+    if (typing && last && last->typing && last->group != saved_group &&
+        last->offset + g_utf8_strlen(last->text, -1) == offset) {
+        char *joined = g_strconcat(last->text, text, NULL);
+        g_free(last->text);
+        g_free(text);
+        last->text = joined;
+        depth = 2;
+        return;
+    }
     Edit *e = g_new(Edit, 1);
     // Within one user action (paste over selection) edits share a group.
-    *e = (Edit){insert, offset, text, depth > 1 ? group : ++group};
+    *e = (Edit){insert, offset, text, depth > 1 ? group : ++group, typing};
     if (depth == 1) depth = 2;
     g_ptr_array_add(undo_stack, e);
-    g_ptr_array_set_size(redo_stack, 0);
 }
 
 static void on_insert(GtkTextBuffer *b, GtkTextIter *at, char *text, int len, gpointer u) {
@@ -256,21 +272,22 @@ static gboolean on_close(GtkWidget *w, GdkEvent *e, gpointer u) { return !confir
 
 // ---- find ----
 
+static const GtkTextSearchFlags search_flags = GTK_TEXT_SEARCH_CASE_INSENSITIVE | GTK_TEXT_SEARCH_TEXT_ONLY;
+
 static void find(gboolean forward) {
     const char *q = gtk_entry_get_text(GTK_ENTRY(search_entry));
     if (!*q) return;
     GtkTextIter a, z, from, s, e;
     gtk_text_buffer_get_selection_bounds(buffer, &a, &z);
-    GtkTextSearchFlags flags = GTK_TEXT_SEARCH_CASE_INSENSITIVE | GTK_TEXT_SEARCH_TEXT_ONLY;
-    gboolean found = forward ? gtk_text_iter_forward_search(&z, q, flags, &s, &e, NULL)
-                             : gtk_text_iter_backward_search(&a, q, flags, &s, &e, NULL);
+    gboolean found = forward ? gtk_text_iter_forward_search(&z, q, search_flags, &s, &e, NULL)
+                             : gtk_text_iter_backward_search(&a, q, search_flags, &s, &e, NULL);
     if (!found) {  // wrap around
         if (forward) {
             gtk_text_buffer_get_start_iter(buffer, &from);
-            found = gtk_text_iter_forward_search(&from, q, flags, &s, &e, NULL);
+            found = gtk_text_iter_forward_search(&from, q, search_flags, &s, &e, NULL);
         } else {
             gtk_text_buffer_get_end_iter(buffer, &from);
-            found = gtk_text_iter_backward_search(&from, q, flags, &s, &e, NULL);
+            found = gtk_text_iter_backward_search(&from, q, search_flags, &s, &e, NULL);
         }
     }
     if (found) {
@@ -280,8 +297,6 @@ static void find(gboolean forward) {
 }
 
 static void on_search_activate(GtkEntry *entry, gpointer u) { find(TRUE); }
-
-static const GtkTextSearchFlags search_flags = GTK_TEXT_SEARCH_CASE_INSENSITIVE | GTK_TEXT_SEARCH_TEXT_ONLY;
 
 // Replaces the selection if it is a match, then moves to the next match.
 static void replace_one(void) {
@@ -332,6 +347,12 @@ static void show_search(gboolean replacing) {
 static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
     gboolean shift = ev->state & GDK_SHIFT_MASK;
     guint key = gdk_keyval_to_lower(ev->keyval);
+    // With a non-Latin layout (Cyrillic, Greek...) read shortcuts from the first layout.
+    guint latin;
+    if ((ev->state & GDK_CONTROL_MASK) && gdk_keyval_to_unicode(key) > 0x7f &&
+        gdk_keymap_translate_keyboard_state(gdk_keymap_get_for_display(gdk_window_get_display(ev->window)),
+                                            ev->hardware_keycode, ev->state, 0, &latin, NULL, NULL, NULL))
+        key = gdk_keyval_to_lower(latin);
 
     if (key == GDK_KEY_Escape && gtk_search_bar_get_search_mode(GTK_SEARCH_BAR(search_bar))) {
         gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(search_bar), FALSE);
@@ -344,8 +365,8 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
         // An input method composing text uses Return to confirm it: let it go first.
         if (gtk_text_view_im_context_filter_keypress(GTK_TEXT_VIEW(view), ev)) return TRUE;
         GtkTextIter at, start, end;
-        gtk_text_buffer_get_iter_at_mark(buffer, &at, gtk_text_buffer_get_insert(buffer));
-        start = end = at;
+        gtk_text_buffer_get_selection_bounds(buffer, &at, &end);  // the newline goes at the start
+        start = at;
         gtk_text_iter_set_line_offset(&start, 0);
         end = start;
         while (gtk_text_iter_compare(&end, &at) < 0 &&
@@ -418,8 +439,9 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *ev, gpointer u) {
     return FALSE;
 }
 
+// Only touch the title when the saved/unsaved state flips, not on every keystroke.
 static void on_changed(GtkTextBuffer *b, gpointer u) {
-    if (!replaying) update_title();
+    if (!replaying && (current_group() != saved_group) != title_dirty) update_title();
 }
 
 int main(int argc, char **argv) {
