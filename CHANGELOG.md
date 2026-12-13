@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.5 (2026-12-13)
 
 - macOS: the File menu no longer shows Open Recent twice
 - macOS: Go to Line counts lines correctly in files with old Mac (CR) line breaks
