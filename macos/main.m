@@ -300,9 +300,7 @@ static void buildMenus(void) {
     add(file, @"New", @selector(newDocument:), @"n");
     add(file, @"New Tab", @selector(newTab:), @"t");
     add(file, @"Open…", @selector(openDocument:), @"o");
-    // AppKit fills a menu that holds a Clear Menu item with recent documents.
-    NSMenu *recent = addMenu(file, @"Open Recent");
-    add(recent, @"Clear Menu", @selector(clearRecentDocuments:), @"");
+    // NSDocumentController inserts Open Recent after the Open… item by itself.
     [file addItem:NSMenuItem.separatorItem];
     add(file, @"Close", @selector(performClose:), @"w");
     add(file, @"Save", @selector(saveDocument:), @"s");

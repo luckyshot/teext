@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- macOS: the File menu no longer shows Open Recent twice
+
 ## 0.1.4 (2026-12-11)
 
 - Linux: find and replace (Ctrl+H), with Replace All undone in one step
